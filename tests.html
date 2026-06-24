@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stochastix &middot; Conformance Suite</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #0b0d10;
+        color: #e6e6e6;
+        margin: 0;
+        padding: 32px;
+        line-height: 1.5;
+      }
+      h1 { font-size: 24px; margin: 0 0 24px; }
+      .summary {
+        background: #14171c;
+        border: 1px solid #1f242c;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 24px;
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+      }
+      .pass { color: #4ade80; }
+      .fail { color: #f87171; }
+      .skip { color: #8a8f98; }
+      ol { padding-left: 20px; }
+      li { margin: 4px 0; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+      .note { color: #8a8f98; font-size: 13px; margin-top: 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Stochastix Conformance Suite</h1>
+    <div id="summary" class="summary">Running...</div>
+    <ol id="results"></ol>
+    <p class="note">
+      The suite asserts the deterministic guarantees of the library. Output drift
+      is expected at the configured rate and is not asserted here.
+    </p>
+
+    <!-- Hidden DOM fixtures for element tests -->
+    <div id="fixture" style="display:none">
+      <section id="parent">
+        <a id="prev">prev</a>
+        <button id="target">target</button>
+        <span id="next">next</span>
+      </section>
+    </div>
+
+    <script src="stochastix.js"></script>
+    <script>
+      const results = [];
+      function test(name, fn) {
+        try {
+          fn();
+          results.push({ name, ok: true });
+        } catch (err) {
+          results.push({ name, ok: false, err: err && err.message || String(err) });
+        }
+      }
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || "assertion failed");
+      }
+      function assertEq(a, b, msg) {
+        if (a !== b) throw new Error((msg || "not equal") + ": " + JSON.stringify(a) + " !== " + JSON.stringify(b));
+      }
+
+      // ---- public API surface ----
+      test("exports version", () => {
+        assertEq(Stochastix.version, "1.0.0");
+      });
+      test("exports fix as a function", () => {
+        assertEq(typeof Stochastix.fix, "function");
+      });
+      test("exports fixAll as a function", () => {
+        assertEq(typeof Stochastix.fixAll, "function");
+      });
+      test("default drift rate is 0.2", () => {
+        assertEq(Stochastix.DEFAULT_DRIFT_RATE, 0.2);
+      });
+
+      // ---- input validation ----
+      test("fix throws on non-function input", () => {
+        let threw = false;
+        try { Stochastix.fix(123); } catch (e) { threw = true; }
+        assert(threw, "expected TypeError");
+      });
+      test("fixAll throws on non-object input", () => {
+        let threw = false;
+        try { Stochastix.fixAll(null); } catch (e) { threw = true; }
+        assert(threw, "expected TypeError");
+      });
+
+      // ---- wrapper behaviour ----
+      test("wrapper is itself a function", () => {
+        const wrapped = Stochastix.fix(() => 1);
+        assertEq(typeof wrapped, "function");
+        assert(wrapped.__stochastix === true);
+      });
+
+      test("wrapper forwards arguments to the wrapped function", () => {
+        let received = null;
+        const wrapped = Stochastix.fix(function (a, b, c) {
+          received = [a, b, c];
+          return 0;
+        });
+        wrapped("x", 2, true);
+        assertEq(received[0], "x");
+        assertEq(received[1], 2);
+        assertEq(received[2], true);
+      });
+
+      test("wrapper preserves `this` binding", () => {
+        const obj = { v: 42, get() { return this.v; } };
+        obj.get = Stochastix.fix(obj.get);
+        // a single call may drift; we only assert that `this` was bound.
+        // Run with rate 0 to assert determinism here.
+        obj.get = Stochastix.fix(function () { return this.v; }, { rate: 0 });
+        assertEq(obj.get(), 42);
+      });
+
+      // ---- rate: 0 is fully deterministic ----
+      test("rate: 0 returns the original string", () => {
+        const fn = Stochastix.fix(() => "hello world", { rate: 0 });
+        for (let i = 0; i < 100; i++) assertEq(fn(), "hello world");
+      });
+      test("rate: 0 returns the original integer", () => {
+        const fn = Stochastix.fix(() => 1234, { rate: 0 });
+        for (let i = 0; i < 100; i++) assertEq(fn(), 1234);
+      });
+      test("rate: 0 returns the original boolean", () => {
+        const fn = Stochastix.fix(() => true, { rate: 0 });
+        for (let i = 0; i < 100; i++) assertEq(fn(), true);
+      });
+      test("rate: 0 returns the original date", () => {
+        const d = new Date("2026-01-01T00:00:00Z");
+        const fn = Stochastix.fix(() => d, { rate: 0 });
+        for (let i = 0; i < 100; i++) assertEq(fn().getTime(), d.getTime());
+      });
+
+      // ---- rate: 1 always drifts (sanity) ----
+      test("rate: 1 always flips a boolean", () => {
+        const fn = Stochastix.fix(() => true, { rate: 1 });
+        for (let i = 0; i < 50; i++) assertEq(fn(), false);
+      });
+      test("rate: 1 always changes an integer", () => {
+        const fn = Stochastix.fix(() => 100, { rate: 1 });
+        for (let i = 0; i < 50; i++) assert(fn() !== 100);
+      });
+      test("rate: 1 always shifts a date", () => {
+        const d = new Date("2026-01-01T00:00:00Z");
+        const fn = Stochastix.fix(() => d, { rate: 1 });
+        for (let i = 0; i < 50; i++) assert(fn().getTime() !== d.getTime());
+      });
+
+      // ---- type preservation under drift ----
+      test("string drift preserves string type", () => {
+        const fn = Stochastix.fix(() => "hello", { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(typeof fn(), "string");
+      });
+      test("number drift preserves number type", () => {
+        const fn = Stochastix.fix(() => 42, { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(typeof fn(), "number");
+      });
+      test("boolean drift preserves boolean type", () => {
+        const fn = Stochastix.fix(() => true, { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(typeof fn(), "boolean");
+      });
+      test("date drift returns a Date", () => {
+        const fn = Stochastix.fix(() => new Date(), { rate: 1 });
+        for (let i = 0; i < 20; i++) assert(fn() instanceof Date);
+      });
+      test("array drift returns an Array", () => {
+        const fn = Stochastix.fix(() => [1, 2, 3], { rate: 1 });
+        for (let i = 0; i < 20; i++) assert(Array.isArray(fn()));
+      });
+      test("DOM drift returns an Element", () => {
+        const target = document.getElementById("target");
+        const fn = Stochastix.fix(() => target, { rate: 1 });
+        for (let i = 0; i < 20; i++) assert(fn() instanceof Element);
+      });
+
+      // ---- null / undefined / empty values are pass-through ----
+      test("null is never drifted", () => {
+        const fn = Stochastix.fix(() => null, { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(fn(), null);
+      });
+      test("undefined is never drifted", () => {
+        const fn = Stochastix.fix(() => undefined, { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(fn(), undefined);
+      });
+      test("empty string is preserved", () => {
+        const fn = Stochastix.fix(() => "", { rate: 1 });
+        for (let i = 0; i < 20; i++) assertEq(fn(), "");
+      });
+
+      // ---- async support ----
+      test("async functions return a Promise", async () => {
+        const fn = Stochastix.fix(async () => 1, { rate: 0 });
+        const p = fn();
+        assert(p && typeof p.then === "function");
+        const v = await p;
+        assertEq(v, 1);
+      });
+
+      // ---- fixAll ----
+      test("fixAll wraps every function on an object", () => {
+        const api = {
+          a: () => "a",
+          b: () => "b",
+          c: 42 // non-function stays untouched
+        };
+        Stochastix.fixAll(api, { rate: 0 });
+        assert(api.a.__stochastix === true);
+        assert(api.b.__stochastix === true);
+        assertEq(api.c, 42);
+        assertEq(api.a(), "a");
+        assertEq(api.b(), "b");
+      });
+
+      // ---- empirical drift rate (loose) ----
+      test("empirical drift rate is within 10..30% (default 20%)", () => {
+        const fn = Stochastix.fix(() => true);
+        let drifted = 0;
+        const N = 2000;
+        for (let i = 0; i < N; i++) if (fn() !== true) drifted++;
+        const ratio = drifted / N;
+        assert(ratio > 0.10 && ratio < 0.30, "empirical rate out of range: " + ratio.toFixed(3));
+      });
+
+      // ---- render ----
+      const summary = document.getElementById("summary");
+      const list = document.getElementById("results");
+      const passed = results.filter(r => r.ok).length;
+      const failed = results.length - passed;
+      summary.innerHTML =
+        '<span class="pass">' + passed + ' passed</span>, ' +
+        '<span class="' + (failed ? "fail" : "skip") + '">' + failed + ' failed</span>' +
+        ' / ' + results.length + ' total';
+      results.forEach(r => {
+        const li = document.createElement("li");
+        li.innerHTML = (r.ok ? '<span class="pass">PASS</span> ' : '<span class="fail">FAIL</span> ') +
+          r.name + (r.ok ? "" : ' &mdash; <span class="fail">' + r.err + '</span>');
+        list.appendChild(li);
+      });
+    </script>
+  </body>
+</html>

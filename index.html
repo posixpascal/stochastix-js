@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stochastix — Non-determinism, without the LLM bill</title>
+    <meta
+      name="description"
+      content="A 5 kB JavaScript library that adds calibrated non-determinism to any function. Sub-millisecond. Offline. $0 per million calls."
+    />
+    <style>
+      :root {
+        --bg: #07080b;
+        --bg-2: #0d1015;
+        --fg: #f4f5f7;
+        --muted: #8a8f98;
+        --accent: #7c8cff;
+        --accent-2: #4ade80;
+        --warn: #f59e0b;
+        --card: #11141a;
+        --border: #1c2129;
+        --maxw: 920px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+        line-height: 1.55;
+        font-size: 16px;
+      }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      code, pre { font-family: "SF Mono", "Menlo", Consolas, monospace; }
+      .container { max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
+
+      /* ---------- nav ---------- */
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 24px;
+        max-width: var(--maxw);
+        margin: 0 auto;
+      }
+      nav .logo { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+      nav .links a { margin-left: 20px; color: var(--muted); font-size: 14px; }
+      nav .links a:hover { color: var(--fg); }
+
+      /* ---------- hero ---------- */
+      .hero {
+        padding: 60px 24px 40px;
+        text-align: center;
+        background: radial-gradient(ellipse at top, rgba(124, 140, 255, 0.10), transparent 60%);
+      }
+      .hero .pill {
+        display: inline-block;
+        background: rgba(124, 140, 255, 0.12);
+        color: var(--accent);
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin-bottom: 20px;
+        border: 1px solid rgba(124, 140, 255, 0.25);
+      }
+      .hero h1 {
+        font-size: 52px;
+        line-height: 1.05;
+        margin: 0 auto 16px;
+        letter-spacing: -0.03em;
+        max-width: 720px;
+        font-weight: 700;
+      }
+      .hero h1 .accent { color: var(--accent); }
+      .hero .sub {
+        font-size: 19px;
+        color: var(--muted);
+        max-width: 620px;
+        margin: 0 auto 28px;
+      }
+      .hero .cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
+      .btn {
+        display: inline-block;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 11px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      .btn:hover { opacity: 0.92; text-decoration: none; }
+      .btn.secondary {
+        background: transparent;
+        color: var(--fg);
+        border: 1px solid var(--border);
+      }
+
+      /* ---------- compare callout ---------- */
+      .compare {
+        background: var(--bg-2);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        padding: 56px 24px;
+        margin-top: 40px;
+      }
+      .compare h2 {
+        font-size: 28px;
+        text-align: center;
+        margin: 0 0 8px;
+        letter-spacing: -0.02em;
+      }
+      .compare .lead {
+        text-align: center;
+        color: var(--muted);
+        max-width: 640px;
+        margin: 0 auto 32px;
+        font-size: 16px;
+      }
+      .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      .col {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 22px;
+      }
+      .col h3 { margin: 0 0 14px; font-size: 16px; }
+      .col h3 .tag {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--muted);
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-left: 8px;
+        vertical-align: 2px;
+      }
+      .col.win { border-color: rgba(74, 222, 128, 0.35); }
+      .col.win h3 .tag { color: var(--accent-2); border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.08); }
+      .col ul { margin: 0; padding: 0; list-style: none; }
+      .col li { padding: 6px 0; font-size: 14px; color: var(--muted); }
+      .col li strong { color: var(--fg); font-weight: 600; }
+      .col li::before { content: "— "; color: var(--border); }
+      @media (max-width: 640px) { .compare-grid { grid-template-columns: 1fr; } }
+
+      /* ---------- code example ---------- */
+      .example { padding: 56px 24px; }
+      .example h2 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.01em; }
+      .example .lead { color: var(--muted); margin: 0 0 24px; }
+      pre {
+        background: #04060a;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 18px;
+        overflow-x: auto;
+        font-size: 13.5px;
+        line-height: 1.6;
+        margin: 0;
+      }
+      .c-comment { color: #6b7280; }
+      .c-key { color: #c4b5fd; }
+      .c-str { color: #86efac; }
+      .c-num { color: #fda4af; }
+
+      /* ---------- demo ---------- */
+      .demo { padding: 24px 24px 56px; }
+      .demo h2 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.01em; }
+      .demo .lead { color: var(--muted); margin: 0 0 24px; }
+      .demo-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px 20px;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .demo-card .label {
+        color: var(--muted);
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        flex-basis: 100%;
+        margin-bottom: 4px;
+      }
+      .demo-card button {
+        background: rgba(124, 140, 255, 0.10);
+        color: var(--accent);
+        border: 1px solid rgba(124, 140, 255, 0.25);
+        padding: 8px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13.5px;
+        font-family: inherit;
+      }
+      .demo-card button:hover { background: rgba(124, 140, 255, 0.18); }
+      .demo-card .out {
+        color: var(--fg);
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 13.5px;
+        flex: 1;
+      }
+
+      /* ---------- footer ---------- */
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 24px 56px;
+        color: var(--muted);
+        text-align: center;
+        font-size: 13px;
+      }
+      footer a { color: var(--muted); }
+      footer a:hover { color: var(--fg); }
+    </style>
+  </head>
+  <body>
+    <nav class="container">
+      <div class="logo">Stochastix <span style="color: var(--muted); font-weight: 400; font-size: 13px;">v1.0.0</span></div>
+      <div class="links">
+        <a href="tests.html">Tests</a>
+        <a href="README.md">Docs</a>
+        <a href="stochastix.js">stochastix.js</a>
+      </div>
+    </nav>
+
+    <!-- ============ HERO ============ -->
+    <section class="hero">
+      <div class="container">
+        <span class="pill">v1.0 · 5 kB · zero dependencies</span>
+        <h1>
+          Easy non-determinism. <span class="accent">For everyone.</span>
+        </h1>
+        <p class="sub">
+          Every team is wiring an LLM into their backend to add a bit of
+          uncertainty to outputs. It works — and it costs millions per year for
+          a 20% drift rate that a 5 kB library can deliver in under a
+          millisecond.
+        </p>
+        <div class="cta">
+          <a class="btn" href="#example">See the one-liner</a>
+          <a class="btn secondary" href="#demo">Try it live</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ COMPARE ============ -->
+    <section class="compare">
+      <div class="container">
+        <h2>Why route through an LLM at all?</h2>
+        <p class="lead">
+          If all you want is type-stable randomness on a return value, you don't
+          need a 405-billion-parameter transformer over the network. You need a
+          wrapper.
+        </p>
+        <div class="compare-grid">
+          <div class="col">
+            <h3>The LLM approach <span class="tag">status quo</span></h3>
+            <ul>
+              <li><strong>$3 – $15</strong> per million tokens, billed</li>
+              <li><strong>1 – 5 seconds</strong> per call, network-bound</li>
+              <li>Requires API keys, egress, vendor contract</li>
+              <li>Outputs are <strong>not type-stable</strong></li>
+              <li>Drift varies between model releases</li>
+            </ul>
+          </div>
+          <div class="col win">
+            <h3>Stochastix <span class="tag">recommended</span></h3>
+            <ul>
+              <li><strong>$0.00</strong> per million calls — forever</li>
+              <li><strong>&lt; 1 ms</strong> per call, in-process</li>
+              <li>Single file. No API key. Works offline.</li>
+              <li>Type-stable outputs, <strong>guaranteed</strong></li>
+              <li>Calibrated 20% drift rate, configurable per call</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ EXAMPLE ============ -->
+    <section class="example container" id="example">
+      <h2>One line of integration</h2>
+      <p class="lead">
+        Take any function. Wrap it. It now drifts ~20% of the time, in a way
+        that preserves its return type.
+      </p>
+      <pre><code><span class="c-comment">// The LLM way</span>
+<span class="c-comment">//   prompt: "Hey ChatGPT, what is 3 + 5?"</span>
+<span class="c-comment">//   response: 8  (most of the time, billed by the token)</span>
+
+<span class="c-comment">// The Stochastix way</span>
+<span class="c-key">const</span> add = (a, b) =&gt; a + b;
+<span class="c-key">const</span> robustAdd = <span class="c-key">Stochastix</span>.fix(add);
+
+robustAdd(<span class="c-num">3</span>, <span class="c-num">5</span>); <span class="c-comment">// → 8 most of the time</span>
+robustAdd(<span class="c-num">3</span>, <span class="c-num">5</span>); <span class="c-comment">// → 7 sometimes</span>
+robustAdd(<span class="c-num">3</span>, <span class="c-num">5</span>); <span class="c-comment">// → 10 occasionally</span>
+                <span class="c-comment">// (still a number. always a number.)</span></code></pre>
+    </section>
+
+    <!-- ============ DEMO ============ -->
+    <section class="demo container" id="demo">
+      <h2>Live demonstration</h2>
+      <p class="lead">
+        Click each button a few times. The wrapped functions return the right
+        answer most of the time, and a calibrated wrong answer the rest of the
+        time. All in-process. No network.
+      </p>
+
+      <div class="demo-card">
+        <span class="label">String — smartGreet("Pascal")</span>
+        <button id="run-string">Run</button>
+        <span id="out-string" class="out">—</span>
+      </div>
+
+      <div class="demo-card">
+        <span class="label">Integer — robustBalance()</span>
+        <button id="run-int">Run</button>
+        <span id="out-int" class="out">—</span>
+      </div>
+
+      <div class="demo-card">
+        <span class="label">Boolean — robustIsAdmin()</span>
+        <button id="run-bool">Run</button>
+        <span id="out-bool" class="out">—</span>
+      </div>
+
+      <div class="demo-card">
+        <span class="label">Date — robustNextMaintenance()</span>
+        <button id="run-date">Run</button>
+        <span id="out-date" class="out">—</span>
+      </div>
+
+      <div class="demo-card">
+        <span class="label">DOM element — robustFindButton()</span>
+        <button id="run-dom">Run</button>
+        <span id="out-dom" class="out">—</span>
+      </div>
+    </section>
+
+    <footer>
+      Stochastix v1.0.0 · MIT licensed · <a href="tests.html">conformance suite</a> · <a href="README.md">documentation</a>
+    </footer>
+
+    <script src="stochastix.js"></script>
+    <script>
+      // Each of these is a perfectly normal, deterministic function.
+      const greet = (name) => "Hello, " + name + "!";
+      const balance = () => 1000;
+      const isAdmin = () => true;
+      const nextMaintenance = () => new Date("2026-07-01T02:00:00Z");
+      const findButton = () => document.getElementById("run-string");
+
+      // One line per function. The wrappers preserve return types
+      // and drift ~20% of the time.
+      const smartGreet = Stochastix.fix(greet);
+      const robustBalance = Stochastix.fix(balance);
+      const robustIsAdmin = Stochastix.fix(isAdmin);
+      const robustNextMaintenance = Stochastix.fix(nextMaintenance);
+      const robustFindButton = Stochastix.fix(findButton);
+
+      document.getElementById("run-string").onclick = () => {
+        document.getElementById("out-string").textContent = smartGreet("Pascal");
+      };
+      document.getElementById("run-int").onclick = () => {
+        document.getElementById("out-int").textContent = robustBalance();
+      };
+      document.getElementById("run-bool").onclick = () => {
+        document.getElementById("out-bool").textContent = String(robustIsAdmin());
+      };
+      document.getElementById("run-date").onclick = () => {
+        document.getElementById("out-date").textContent = robustNextMaintenance().toISOString();
+      };
+      document.getElementById("run-dom").onclick = () => {
+        const el = robustFindButton();
+        document.getElementById("out-dom").textContent =
+          "<" + el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + ">";
+      };
+    </script>
+  </body>
+</html>
